@@ -14,6 +14,23 @@ A good computer can spend most of its day doing nothing, while an open-source pr
 > [!IMPORTANT]
 > [goodrunner.dev](https://goodrunner.dev) is live, with sign-ups currently limited to jwaldrip. [Releases](https://github.com/good-runner-ci/good-runner/releases) are pre-releases. A [hosted Linux job](https://github.com/good-runner-ci/good-runner/actions/runs/51402810469) has run on an enrolled donor machine.
 
+## Install on your computer
+
+You don't need to be a developer. You need a GitHub account and one of the computers below.
+
+| Your computer | Download | Then |
+|---|---|---|
+| Mac with Apple silicon, macOS 26 or later | [good-runner-macos.pkg](https://github.com/good-runner-ci/good-runner/releases/latest/download/good-runner-macos.pkg) | Open it and follow the steps |
+| Windows 10 or 11 | [good-runner-setup.exe](https://github.com/good-runner-ci/good-runner/releases/latest/download/good-runner-setup.exe) | Run it. If Windows says it protected your PC, choose **More info**, then **Run anyway** |
+| Ubuntu or Debian, Intel or AMD | [good-runner-linux-x64.deb](https://github.com/good-runner-ci/good-runner/releases/latest/download/good-runner-linux-x64.deb) | Open it to install, then open **Good Runner** from your applications |
+| Ubuntu or Debian, ARM | [good-runner-linux-arm64.deb](https://github.com/good-runner-ci/good-runner/releases/latest/download/good-runner-linux-arm64.deb) | The same. ARM can only run jobs without a sandbox |
+
+A page opens with a code. Press **Connect**, sign in with GitHub and check that the fingerprint matches. That's it: Good Runner starts with your computer, and you pause it, set its hours and choose repos on [goodrunner.dev](https://goodrunner.dev).
+
+The installer brings what jobs need: Apple's `container` on a Mac, Hyper-V and Docker Engine on Windows, Firecracker on Linux, plus Node, and Git on Windows. Windows needs one restart. Windows Home has no Hyper-V, so it can only run jobs without a sandbox.
+
+To remove it, use **Uninstall Good Runner** in Applications on a Mac, **Apps** in Windows Settings, or your software centre on Linux.
+
 ## How a job travels
 
 <p>
