@@ -1,0 +1,15 @@
+#!/bin/sh
+# The donor's own consent, on this machine. The website asks again before any
+# job runs this way.
+echo 'Without a sandbox, a job from someone else can read, change and delete your'
+echo 'files, and use everything your account can.'
+printf 'Type yes to allow it: '
+read -r answer
+bin="$HOME/.local/share/good-runner/bin/good-runner"
+if [ "$answer" != yes ]; then
+  "$bin" bare-metal off
+elif "$bin" bare-metal on && pkexec systemctl restart good-runner.service; then
+  echo 'Done. Turn it on for this machine on goodrunner.dev too.'
+fi
+printf 'Press Enter to close. '
+read -r _

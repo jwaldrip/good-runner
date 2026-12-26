@@ -23,8 +23,8 @@ Names carry no version so `releases/latest/download/<name>` always works.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Linux jobs | Apple `container` 1.8.0 package, embedded | Hyper-V feature, guest disk | Firecracker and jailer, embedded; `curl iproute2 e2fsprogs` as package dependencies |
-| Native jobs | Node 24 beside the engine | Node 24 and Git for Windows (downloaded, checksum pinned) | not offered |
+| Linux jobs | Apple `container` 1.8.0 package, embedded | Hyper-V feature, guest disk | x64: Firecracker and jailer, embedded; `curl iproute2 e2fsprogs` as package dependencies. arm64 has no VM driver yet |
+| Native jobs | Node 24 beside the engine | Node 24 and Git for Windows (downloaded, checksum pinned) | Node 24 beside the engine |
 | Extra | macOS VM setup if ticked | Windows container jobs through containerd with Hyper-V isolation | |
 | Remove | Uninstall Good Runner in Applications | Windows Settings, Apps | the software centre or `apt remove` |
 

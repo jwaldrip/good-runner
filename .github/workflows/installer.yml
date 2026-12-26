@@ -59,6 +59,23 @@ jobs:
         shell: bash
         run: packaging/test-service.sh
 
+  package-linux:
+    name: Debian package (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    env:
+      IYI_VERSION: 0.22.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install iyi
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/iyilang/iyi/v${IYI_VERSION}/install.sh" | IYI_VERSION="$IYI_VERSION" IYI_PREFIX="$HOME/.iyi" sh
+          echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
+      - name: Fetch dependencies
+        run: iyi mod tidy --check
+      - name: Install, check and remove the package
+        # stoop: unwrapped -- installs system services with sudo
+        run: packaging/test-deb.sh
+
   service-windows:
     name: Install and register (windows-2022)
     runs-on: windows-2022

@@ -274,7 +274,7 @@ jobs:
             mkdir -p "$dir"
             cp "out/good-runner-$platform" "$dir/good-runner"
             cp "out/gr-engine-$platform" "$dir/gr-engine"
-            cp out/images.manifest out/images.manifest.sig packaging/install.sh "$dir/"
+            cp out/images.manifest out/images.manifest.sig packaging/install.sh packaging/pins.env "$dir/"
             if [ "$platform" = macos-arm64 ]; then
               cp out/gr-vz-macos-arm64 "$dir/gr-vz"
               cp out/macos-recipe.json out/macos-tools.img "$dir/"
@@ -283,6 +283,9 @@ jobs:
             chmod 755 "$dir/good-runner" "$dir/gr-engine" "$dir/install.sh"
             tar -C "$dir" -czf "out/good-runner-$platform.tar.gz" .
           done
+          # Debian packages, named without a version so the latest-release link works.
+          packaging/linux/build-deb.sh amd64 "$version" "$RUNNER_TEMP/package-linux-x64" out/good-runner-linux-x64.deb
+          packaging/linux/build-deb.sh arm64 "$version" "$RUNNER_TEMP/package-linux-arm64" out/good-runner-linux-arm64.deb
           dir="$RUNNER_TEMP/package-windows-x64"
           mkdir -p "$dir"
           cp out/good-runner-windows-x64.exe "$dir/good-runner.exe"
