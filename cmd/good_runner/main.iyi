@@ -261,6 +261,7 @@ private def cmd_run(args : Array(String)) : Int32
   refreshed = refresh_hyperv_image
   print_err("Hyper-V guest not updated: #{refreshed.message}") if refreshed.is_a?(SandboxError)
 
+  add_bundled_tools_to_path
   drivers = build_drivers(allow_bare_metal)
   cfg = AgentConfig.new(max_slots: max_slots, draining: draining, default_retry_ms: retry_ms)
   agent = RunnerAgent.new(store, drivers, cfg, HostEgress.new)
@@ -289,6 +290,23 @@ private def cmd_run(args : Array(String)) : Int32
   end
 
   0
+end
+
+# Jobs without a sandbox run on the donor's own system, so the tools an installer
+# brought are offered after whatever the donor already has.
+private def add_bundled_tools_to_path : Nil
+  extra = [] of String
+  directory = agent_directory
+  extra << Path[directory, "node"].to_s unless directory.empty?
+  {% if flag?(:win32) %}
+    program_files = ENV["ProgramFiles"]? || "C:\\Program Files"
+    extra << "#{program_files}\\Good Runner\\git\\cmd"
+    extra << "#{program_files}\\Good Runner\\git\\bin"
+  {% end %}
+  separator = {% if flag?(:win32) %} ";" {% else %} ":" {% end %}
+  present = extra.select { |dir| Dir.exists?(dir) }
+  return if present.empty?
+  ENV["PATH"] = [ENV["PATH"]? || ""].concat(present).join(separator)
 end
 
 # A service installed before anyone connected the machine stays up and picks the
