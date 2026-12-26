@@ -12,7 +12,11 @@ iyi build cmd/gr_engine/main.iyi -o "$work/release/gr-engine" --no-color
 node packaging/test-manifest.js "$work/release"
 node -e 'require("fs").writeFileSync(process.env.HOME+"/.local/state/good-runner/state.json",JSON.stringify({version:1,coordinator_url:"http://127.0.0.1:1",machine_id:"test",machine_name:"test",seed_b64:Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),seq:0,active_leases:[],pending_reports:[]}))'
 packaging/macos/build-pkg.sh 0.0.0 "$work/release" "$work/good-runner.pkg"
-sudo installer -pkg "$work/good-runner.pkg" -target /
+sudo installer -pkg "$work/good-runner.pkg" -target / || {
+  # The installer's own output doesn't say what a script printed; its log does.
+  sudo grep -iE 'postinstall|good.?runner|install\.sh|error' /var/log/install.log | tail -60
+  exit 1
+}
 
 test -x /usr/local/bin/container
 test -d '/Applications/Set up Good Runner.app'
