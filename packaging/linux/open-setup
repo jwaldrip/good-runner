@@ -1,0 +1,11 @@
+#!/bin/sh
+# Started from the Good Runner icon, as the person at the desktop.
+if pkexec /usr/lib/good-runner/install.sh && "$HOME/.local/share/good-runner/bin/good-runner" setup; then
+  echo
+  echo 'Good Runner is set up. You can close this window.'
+else
+  echo
+  echo 'Good Runner could not finish setting up. The message above says why.'
+fi
+printf 'Press Enter to close. '
+read -r _

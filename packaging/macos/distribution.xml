@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Good Runner</title>
+  <organization>dev.goodrunner</organization>
+  <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_localSystem="true"/>
+  <volume-check>
+    <allowed-os-versions><os-version min="26.0"/></allowed-os-versions>
+  </volume-check>
+  <welcome file="welcome.html"/>
+  <license file="license.txt"/>
+  <choices-outline>
+    <line choice="bare"/>
+    <line choice="macosjobs"/>
+    <line choice="container"/>
+    <line choice="agent"/>
+  </choices-outline>
+  <choice id="bare" title="Run jobs without a sandbox" start_selected="false"
+      description="Leave this off unless you trust everyone whose jobs you run. A job outside a sandbox can read, change and delete your files.">
+    <pkg-ref id="dev.goodrunner.bare"/>
+  </choice>
+  <choice id="macosjobs" title="Also run macOS jobs" start_selected="false"
+      description="Downloads macOS from Apple and needs about 30 GB free. Apple's licence limits running macOS virtual machines; read it before turning this on.">
+    <pkg-ref id="dev.goodrunner.macosjobs"/>
+  </choice>
+  <choice id="container" title="Apple container" visible="false" selected="!system.files.fileExistsAtPath('/usr/local/bin/container')">
+    <pkg-ref id="com.apple.container-installer"/>
+  </choice>
+  <choice id="agent" title="Good Runner" enabled="false" start_selected="true">
+    <pkg-ref id="dev.goodrunner.agent"/>
+  </choice>
+  <pkg-ref id="dev.goodrunner.bare">bare.pkg</pkg-ref>
+  <pkg-ref id="dev.goodrunner.macosjobs">macosjobs.pkg</pkg-ref>
+  <pkg-ref id="com.apple.container-installer">container.pkg</pkg-ref>
+  <pkg-ref id="dev.goodrunner.agent">agent.pkg</pkg-ref>
+</installer-gui-script>

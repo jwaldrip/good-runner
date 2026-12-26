@@ -1,0 +1,27 @@
+#!/bin/sh
+# Runs as root after the files land. Everything else happens as the person who is
+# logged in, because the agent and Apple's container live in their session.
+set -eu
+dir='/Library/Application Support/Good Runner'
+user=$(stat -f %Su /dev/console)
+if [ "$user" = root ] || [ "$user" = loginwindow ] || [ -z "$user" ]; then
+  echo 'Nobody is logged in. Open "Set up Good Runner" from Applications after logging in.'
+  exit 0
+fi
+uid=$(id -u "$user")
+as_user() { launchctl asuser "$uid" sudo -H -u "$user" "$@"; }
+
+bare=0
+if [ -f "$dir/options/bare-metal" ]; then bare=1; fi
+if [ -x /usr/local/bin/container ]; then
+  # Downloads the Linux kernel the first time.
+  as_user /usr/local/bin/container system start --enable-kernel-install ||
+    echo 'Apple container did not start; Linux jobs stay off until it does.' >&2
+fi
+GOOD_RUNNER_DONOR="$user" GOOD_RUNNER_BARE_METAL="$bare" "$dir/install.sh"
+if [ -f "$dir/options/macos-jobs" ]; then
+  as_user open "$dir/Set up macOS jobs.command"
+fi
+rm -rf "$dir/options"
+# Detached: it waits for the donor to approve the machine in the browser.
+as_user /bin/sh -c 'nohup "$HOME/.local/share/good-runner/bin/good-runner" setup </dev/null >"$HOME/.local/state/good-runner/setup.log" 2>&1 &'

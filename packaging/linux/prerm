@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+[ "$1" = remove ] || exit 0
+for unit in good-runner.service good-runner-firecracker.service; do
+  if [ -f "/etc/systemd/system/$unit" ]; then
+    systemctl disable --now "$unit" || true
+    rm -f "/etc/systemd/system/$unit"
+  fi
+done
+systemctl daemon-reload || true
+rm -rf /usr/local/lib/good-runner
+if [ -f /etc/good-runner/donor ]; then
+  home=$(getent passwd "$(cat /etc/good-runner/donor)" | cut -d: -f6)
+  # The connection is kept so a reinstall picks it up; purge removes it.
+  if [ -n "$home" ]; then rm -rf "$home/.local/share/good-runner/bin"; fi
+fi

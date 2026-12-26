@@ -1,0 +1,5 @@
+Good Runner lends this PC to run GitHub Actions jobs for repos you choose.
+
+Jobs run in a sandbox: a small virtual machine. Setup turns on Hyper-V for this, which needs one restart. Windows Home has no Hyper-V.
+
+When setup finishes, a page opens in your browser to connect the PC. Sign in with GitHub there.

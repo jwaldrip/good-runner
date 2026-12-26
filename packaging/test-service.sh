@@ -15,7 +15,7 @@ mkdir -p "$work/package" "$work/home/.local/state/good-runner"
 cd "$root"
 iyi build cmd/good_runner/main.iyi -o "$work/package/good-runner" --no-color
 iyi build cmd/gr_engine/main.iyi -o "$work/package/gr-engine" --no-color
-cp packaging/install.sh "$work/package/install.sh"
+cp packaging/install.sh packaging/pins.env "$work/package/"
 node packaging/test-manifest.js "$work/package"
 HOME="$work/home" node -e 'require("fs").writeFileSync(process.env.HOME+"/.local/state/good-runner/state.json",JSON.stringify({version:1,coordinator_url:"http://127.0.0.1:1",machine_id:"test",machine_name:"test",seed_b64:Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),seq:0,active_leases:[],pending_reports:[]}))'
 HOME="$work/home" "$work/package/install.sh"

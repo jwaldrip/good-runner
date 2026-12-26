@@ -54,6 +54,14 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           node -e 'const fs=require("fs"), p="agent/sysinfo.iyi", s=fs.readFileSync(p,"utf8"), re=/^pub AGENT_VERSION = "[^"]+"$/m; if(!re.test(s)) throw Error("version declaration missing"); fs.writeFileSync(p,s.replace(re, `pub AGENT_VERSION = "${process.env.GITHUB_REF_NAME.slice(1)}"`))'
+      - name: Import Developer ID certificates
+        if: ${{ matrix.platform == 'macos-arm64' && startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        env:
+          MACOS_APPLICATION_P12: ${{ secrets.MACOS_APPLICATION_P12 }}
+          MACOS_INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+        run: packaging/macos/keychain.sh
       - name: Install Linux cross linker
         if: ${{ matrix.platform == 'linux-arm64' }}
         shell: bash
@@ -84,6 +92,10 @@ jobs:
                 iyi build "cmd/$program/main.iyi" -o "$output" --no-color
                 ;;
             esac
+            # Signed before the checksums, so self-updates stay Developer ID signed.
+            if [[ -n "${GR_APP_IDENTITY:-}" ]]; then
+              codesign --force --options runtime --timestamp --sign "$GR_APP_IDENTITY" "$output"
+            fi
           done
       - uses: actions/setup-node@v4
         if: ${{ matrix.platform == 'macos-arm64' }}
@@ -274,7 +286,7 @@ jobs:
             mkdir -p "$dir"
             cp "out/good-runner-$platform" "$dir/good-runner"
             cp "out/gr-engine-$platform" "$dir/gr-engine"
-            cp out/images.manifest out/images.manifest.sig packaging/install.sh "$dir/"
+            cp out/images.manifest out/images.manifest.sig packaging/install.sh packaging/pins.env "$dir/"
             if [ "$platform" = macos-arm64 ]; then
               cp out/gr-vz-macos-arm64 "$dir/gr-vz"
               cp out/macos-recipe.json out/macos-tools.img "$dir/"
@@ -283,11 +295,14 @@ jobs:
             chmod 755 "$dir/good-runner" "$dir/gr-engine" "$dir/install.sh"
             tar -C "$dir" -czf "out/good-runner-$platform.tar.gz" .
           done
+          # Debian packages, named without a version so the latest-release link works.
+          packaging/linux/build-deb.sh amd64 "$version" "$RUNNER_TEMP/package-linux-x64" out/good-runner-linux-x64.deb
+          packaging/linux/build-deb.sh arm64 "$version" "$RUNNER_TEMP/package-linux-arm64" out/good-runner-linux-arm64.deb
           dir="$RUNNER_TEMP/package-windows-x64"
           mkdir -p "$dir"
           cp out/good-runner-windows-x64.exe "$dir/good-runner.exe"
           cp out/gr-engine-windows-x64.exe "$dir/gr-engine.exe"
-          cp out/images.manifest out/images.manifest.sig packaging/install.ps1 "$dir/"
+          cp out/images.manifest out/images.manifest.sig packaging/install.ps1 packaging/pins.env "$dir/"
           tar -C "$dir" -czf out/good-runner-windows-x64.tar.gz .
       - name: Verify published signatures
         shell: bash
@@ -314,4 +329,113 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --prerelease
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+
+  # The Mac package carries the signed manifest, so it's built after signing.
+  macos-package:
+    name: Package macOS installer
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    needs: sign-and-publish
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Import Developer ID certificates
+        env:
+          MACOS_APPLICATION_P12: ${{ secrets.MACOS_APPLICATION_P12 }}
+          MACOS_INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+        run: packaging/macos/keychain.sh
+      - name: Build, notarize and upload the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
+          release="$RUNNER_TEMP/release"
+          mkdir -p "$release"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets" \
+            -p good-runner-macos-arm64 -p gr-engine-macos-arm64 -p gr-vz-macos-arm64 \
+            -p macos-recipe.json -p macos-tools.img -p images.manifest -p images.manifest.sig
+          cp "$RUNNER_TEMP/assets/good-runner-macos-arm64" "$release/good-runner"
+          cp "$RUNNER_TEMP/assets/gr-engine-macos-arm64" "$release/gr-engine"
+          cp "$RUNNER_TEMP/assets/gr-vz-macos-arm64" "$release/gr-vz"
+          cp "$RUNNER_TEMP/assets/macos-recipe.json" "$RUNNER_TEMP/assets/macos-tools.img" \
+            "$RUNNER_TEMP/assets/images.manifest" "$RUNNER_TEMP/assets/images.manifest.sig" "$release/"
+          chmod 755 "$release/good-runner" "$release/gr-engine" "$release/gr-vz"
+          pkg="$RUNNER_TEMP/good-runner-macos.pkg"
+          packaging/macos/build-pkg.sh "${GITHUB_REF_NAME#v}" "$release" "$pkg"
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit "$pkg" --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" \
+            --issuer "$NOTARY_ISSUER_ID" --wait --timeout 30m | tee "$RUNNER_TEMP/notary.log"
+          rm -f "$RUNNER_TEMP/notary.p8"
+          grep -q 'status: Accepted' "$RUNNER_TEMP/notary.log"
+          xcrun stapler staple "$pkg"
+          spctl -a -vv -t install "$pkg"
+          gh release upload "$GITHUB_REF_NAME" "$pkg" --repo "$GITHUB_REPOSITORY"
+
+  windows-package:
+    name: Package Windows installer
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    needs: sign-and-publish
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the setup program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'release')
+          $assets = Join-Path $env:RUNNER_TEMP 'assets'
+          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --dir $assets -p good-runner-windows-x64.exe -p gr-engine-windows-x64.exe -p images.manifest -p images.manifest.sig
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the signed release files.' }
+          Copy-Item (Join-Path $assets 'good-runner-windows-x64.exe') (Join-Path $release 'good-runner.exe')
+          Copy-Item (Join-Path $assets 'gr-engine-windows-x64.exe') (Join-Path $release 'gr-engine.exe')
+          Copy-Item (Join-Path $assets 'images.manifest'), (Join-Path $assets 'images.manifest.sig') $release
+          ./packaging/windows/build-setup.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -Release $release -Output $env:RUNNER_TEMP
+      # Unsigned until the Azure signing account exists; signs on its own after.
+      - uses: azure/login@v2
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@v2
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ runner.temp }}\good-runner-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Upload the setup program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:GITHUB_REF_NAME (Join-Path $env:RUNNER_TEMP 'good-runner-setup.exe') --repo $env:GITHUB_REPOSITORY
+
+  # Published only once every installer is attached, so latest/download links work.
+  publish:
+    name: Publish the release
+    needs: [sign-and-publish, macos-package, windows-package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

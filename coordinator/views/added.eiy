@@ -1,8 +1,4 @@
-<div class="head"><div><h1><%= t(m.name) %> <%= title %></h1><% unless only && m.synced %><p class="lede"><% if job %><%= job.job %> for <%= t(job.repo) %>. <%= run_link(job.repo, job.run_id) %><% elsif !m.synced %>Start good-runner on it, and it checks in within a few seconds.<% elsif list.empty? %>It has no repo to work for yet.<% elsif donor.plan[m.id]? %>Waiting for its first job. This usually takes a few seconds.<% else %>Nothing on your list has a job it can run right now. It keeps checking.<% end %></p><% end %></div></div>
-<% unless m.synced -%>
-<div class="cmd run-it"><code><%= binary %> run</code></div>
-<button type="button" class="btn plain" data-copy="<%= binary %> run" data-said="Command copied">Copy</button>
-<% end -%>
+<div class="head"><div><h1><%= t(m.name) %> <%= title %></h1><% unless only && m.synced %><p class="lede"><% if job %><%= job.job %> for <%= t(job.repo) %>. <%= run_link(job.repo, job.run_id) %><% elsif !m.synced %>It checks in by itself within a minute. If it doesn’t, restart that computer or open Set up Good Runner on it.<% elsif list.empty? %>It has no repo to work for yet.<% elsif donor.plan[m.id]? %>Waiting for its first job. This usually takes a few seconds.<% else %>Nothing on your list has a job it can run right now. It keeps checking.<% end %></p><% end %></div></div>
 <% if only -%>
 <% step = job ? 3 : 2 -%>
 <div class="start"><div role="status"><%= render "_steps.eiy" %>

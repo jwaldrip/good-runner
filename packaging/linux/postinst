@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+# An upgrade refreshes the account that was already set up. A first install waits
+# for someone to open Good Runner, which is when the donor is known.
+if [ -f /etc/good-runner/donor ]; then
+  GOOD_RUNNER_DONOR=$(cat /etc/good-runner/donor) /usr/lib/good-runner/install.sh ||
+    echo 'good-runner: open Good Runner to finish the upgrade.' >&2
+else
+  echo 'Open "Good Runner" from your applications to connect this computer.'
+fi

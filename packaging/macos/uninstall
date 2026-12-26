@@ -1,0 +1,17 @@
+#!/bin/sh
+# The "Uninstall Good Runner" app. Apple's container tool stays: other things may
+# use it.
+if [ "${GOOD_RUNNER_CONFIRMED:-}" != yes ]; then
+  osascript -e 'display dialog "Remove Good Runner from this Mac? Jobs running now will stop." buttons {"Cancel", "Remove"} default button "Cancel"' 2>/dev/null |
+    grep -q 'Remove' || exit 0
+fi
+launchctl bootout "gui/$(id -u)/dev.goodrunner.agent" 2>/dev/null || true
+rm -f "$HOME/Library/LaunchAgents/dev.goodrunner.agent.plist"
+rm -rf "$HOME/.local/share/good-runner" "$HOME/.local/state/good-runner"
+remove='rm -rf "/Library/Application Support/Good Runner" "/Applications/Set up Good Runner.app" "/Applications/Uninstall Good Runner.app"; pkgutil --forget dev.goodrunner.agent >/dev/null'
+if [ "${GOOD_RUNNER_CONFIRMED:-}" = yes ]; then
+  sudo sh -c "$remove"
+else
+  osascript -e "do shell script \"$(printf '%s' "$remove" | sed 's/"/\\"/g')\" with administrator privileges" &&
+    osascript -e 'display alert "Good Runner is removed" message "Remove this Mac on goodrunner.dev too."'
+fi

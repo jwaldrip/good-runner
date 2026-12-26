@@ -14,7 +14,7 @@ try {
         & iyi build cmd/gr_engine/main.iyi -o (Join-Path $package 'gr-engine.exe') --no-color
         if ($LASTEXITCODE -ne 0) { throw 'Engine build failed.' }
     } finally { Pop-Location }
-    Copy-Item (Join-Path $PSScriptRoot 'install.ps1') $package
+    Copy-Item (Join-Path $PSScriptRoot 'install.ps1'), (Join-Path $PSScriptRoot 'pins.env') $package
     & node (Join-Path $PSScriptRoot 'test-manifest.js') $package
     if ($LASTEXITCODE -ne 0) { throw 'Failed to create signed manifest.' }
     $state = @{ version=1; coordinator_url='http://127.0.0.1:1'; machine_id='test'; machine_name='test'; seed_b64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('0123456789abcdef0123456789abcdef')); seq=0; active_leases=@(); pending_reports=@() } | ConvertTo-Json -Compress

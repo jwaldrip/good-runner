@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Good Runner
+Comment=Connect this computer to good-runner
+Exec=/usr/lib/good-runner/open-setup
+Icon=good-runner
+Terminal=true
+Categories=Utility;
+Actions=AllowNoSandbox;
+
+[Desktop Action AllowNoSandbox]
+Name=Allow jobs without a sandbox
+Exec=/usr/lib/good-runner/allow-no-sandbox

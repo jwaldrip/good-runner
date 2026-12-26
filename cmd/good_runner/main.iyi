@@ -6,7 +6,7 @@ import std/env::{ENV}
 import std/file::{File, IOError}
 import std/http::{HTTP}
 import std/path::{Path}
-import std/process::{ChildProcess, Process, ProcessStatus, Redirect}
+import std/process::{ChildProcess, Process, ProcessResult, ProcessStatus, Redirect}
 import std/signal::{Signal}
 import std/tls::{TlsConfig, TlsVersion}
 import agent/drivers::{DriverRegistry}
@@ -14,6 +14,7 @@ import agent/enrol::{EnrolConfig, EnrolError, EnrolResult, enrol}
 import agent/loop::{AgentConfig, AgentError, AgentErrorKind, RunnerAgent, StartupRecovery}
 import agent/lock::{AgentLockError, acquire_agent_lock, host_lock_path}
 import agent/policy::{valid_policy}
+import agent/setup::{bare_metal_allowed?, connect_page, open_in_browser, write_bare_metal}
 import agent/state::{StateError, StateStore}
 import agent/sysinfo::{AGENT_VERSION, host_arch, host_cpus, host_memory_mb, host_name, host_os}
 import agent/update::{ReleaseError, release_public_key, stage_macos_bundle, verify_macos_bundle}
@@ -55,6 +56,10 @@ def main : Int32
   case cmd
   when "enrol"
     cmd_enrol(args)
+  when "setup"
+    cmd_enrol(args, guided: true)
+  when "bare-metal"
+    cmd_bare_metal(args)
   when "run"
     cmd_run(args)
   when "reap"
@@ -87,7 +92,35 @@ def main : Int32
   end
 end
 
-private def cmd_enrol(args : Array(String)) : Int32
+private def cmd_bare_metal(args : Array(String)) : Int32
+  state_path = ENV["GOOD_RUNNER_STATE_PATH"]? || StateStore.default_path
+  unless (args.size == 2 || (args.size == 4 && args[2] == "--state")) && (args[1] == "on" || args[1] == "off")
+    print_err("usage: good-runner bare-metal <on|off> [--state PATH]")
+    return 2
+  end
+  state_path = args[3] if args.size == 4
+  failed = write_bare_metal(state_path, args[1] == "on")
+  if failed.is_a?(IOError)
+    print_err("cannot record the choice: #{failed.message}")
+    return 1
+  end
+  puts args[1] == "on" ? "Jobs may run without a sandbox on this machine" : "Jobs only run in a sandbox on this machine"
+  0
+end
+
+# The guided form, which installers start: a page in the browser carries the code.
+private def show_connect_page(state_path : String, user_code : String, fingerprint : String, verify_url : String) : Nil
+  page = Path[Path[state_path].parent, "connect.html"].to_s
+  written = File.write?(page, connect_page(user_code, fingerprint, verify_url))
+  if written.is_a?(IOError)
+    print_err("cannot write #{page}: #{written.message}")
+  elsif open_in_browser(page)
+    return
+  end
+  puts "Open #{page} in a browser to connect this computer"
+end
+
+private def cmd_enrol(args : Array(String), guided : Bool = false) : Int32
   coordinator_url = ENV["GOOD_RUNNER_COORDINATOR_URL"]? || DEFAULT_COORDINATOR_URL
   state_path = ENV["GOOD_RUNNER_STATE_PATH"]? || StateStore.default_path
   machine_name = ""
@@ -126,6 +159,13 @@ private def cmd_enrol(args : Array(String)) : Int32
     return 1
   end
 
+  if guided && store.enrolled?
+    machines = "#{store.coordinator_url}/machines"
+    puts "This computer is already connected: #{machines}"
+    _ = open_in_browser(machines)
+    return 0
+  end
+
   fp = store.fingerprint
   if fp.is_a?(StateError)
     print_err("key error: #{fp.message}")
@@ -134,9 +174,11 @@ private def cmd_enrol(args : Array(String)) : Int32
 
   cfg = EnrolConfig.new(coordinator_url, resolved_name, poll_ms)
   res = enrol(store, cfg) do |prompt|
+    grouped = fingerprint_groups(fp).join(" ")
     puts "Open: #{prompt.verify_url}"
     puts "User code: #{prompt.user_code}"
-    puts "Key fingerprint: #{fingerprint_groups(fp).join(" ")}"
+    puts "Key fingerprint: #{grouped}"
+    show_connect_page(state_path, prompt.user_code, grouped, prompt.verify_url) if guided
   end
 
   case res
@@ -194,6 +236,8 @@ private def cmd_run(args : Array(String)) : Int32
     end
   end
 
+  wait_until_connected(state_path)
+
   lock = acquire_agent_lock(host_lock_path)
   if lock.is_a?(AgentLockError)
     print_err(lock.message)
@@ -206,20 +250,19 @@ private def cmd_run(args : Array(String)) : Int32
     print_err("state error: #{store.message}")
     return 1
   end
+  allow_bare_metal = true if bare_metal_allowed?(state_path)
+
   if !coordinator_url.empty? && store.coordinator_url != coordinator_url
     _ = store.set_enrolled(store.machine_id, coordinator_url, store.machine_name)
   end
-  unless store.enrolled?
-    print_err("machine is not enrolled; run 'good-runner enrol' first")
-    return 1
-  end
-
   # A new release names a new Linux guest; fetch it before offering Linux work.
   refreshed = refresh_linux_guest(state_path)
   print_err("linux guest not updated: #{refreshed.message}") if refreshed.is_a?(SandboxError)
   refreshed = refresh_hyperv_image
   print_err("Hyper-V guest not updated: #{refreshed.message}") if refreshed.is_a?(SandboxError)
 
+  add_bundled_tools_to_path
+  refresh_windows_image
   drivers = build_drivers(allow_bare_metal)
   cfg = AgentConfig.new(max_slots: max_slots, draining: draining, default_retry_ms: retry_ms)
   agent = RunnerAgent.new(store, drivers, cfg, HostEgress.new)
@@ -248,6 +291,41 @@ private def cmd_run(args : Array(String)) : Int32
   end
 
   0
+end
+
+# Jobs without a sandbox run on the donor's own system, so the tools an installer
+# brought are offered after whatever the donor already has.
+private def add_bundled_tools_to_path : Nil
+  extra = [] of String
+  directory = agent_directory
+  extra << Path[directory, "node"].to_s unless directory.empty?
+  {% if flag?(:win32) %}
+    program_files = ENV["ProgramFiles"]? || "C:\\Program Files"
+    extra << "#{program_files}\\Good Runner\\git\\cmd"
+    extra << "#{program_files}\\Good Runner\\git\\bin"
+    extra << "#{program_files}\\docker"
+  {% end %}
+  separator = {% if flag?(:win32) %} ";" {% else %} ":" {% end %}
+  present = extra.select { |dir| Dir.exists?(dir) }
+  return if present.empty?
+  ENV["PATH"] = [ENV["PATH"]? || ""].concat(present).join(separator)
+end
+
+# A service installed before anyone connected the machine stays up and picks the
+# connection up, rather than exiting and being restarted by the OS forever.
+private def wait_until_connected(state_path : String) : Nil
+  told = false
+  loop do
+    if File.exists?(state_path)
+      store = StateStore.load(state_path)
+      return unless store.is_a?(StateStore) && !store.enrolled?
+    end
+    unless told
+      puts "Waiting for this computer to be connected: run 'good-runner setup'"
+      told = true
+    end
+    _ = sleep(5000)
+  end
 end
 
 private def cmd_policy(args : Array(String)) : Int32
@@ -314,6 +392,7 @@ private def cmd_reap(args : Array(String)) : Int32
     print_err("state error: #{store.message}")
     return 1
   end
+  allow_bare_metal = true if bare_metal_allowed?(state_path)
 
   drivers = build_drivers(allow_bare_metal)
   agent = RunnerAgent.new(store, drivers)
@@ -355,6 +434,8 @@ private def cmd_status(args : Array(String)) : Int32
 
   fp = store.fingerprint
   fp_str = fp.is_a?(String) ? fp : "invalid"
+
+  allow_bare_metal = true if bare_metal_allowed?(state_path)
   drivers = build_drivers(allow_bare_metal)
   offers = drivers.probe_offers
 
@@ -460,6 +541,23 @@ private def windows_job_image(executable : String) : String
   manifest.is_a?(String) ? WinContainerDriver.image_from_manifest(manifest) : ""
 end
 
+# Docker's Go template, outside the macro block below, which would read its braces.
+private DOCKER_OS_TYPE = "{{.OSType}}"
+
+# The installer can't pull the Windows job image before a restart, so the agent
+# does it once Docker answers.
+private def refresh_windows_image : Nil
+  {% if flag?(:win32) %}
+    image = windows_job_image(Process.executable || "")
+    return if image.empty?
+    present = Process.run("docker", ["image", "inspect", image])
+    return if present.is_a?(ProcessResult) && present.success?
+    os = Process.run("docker", ["info", "--format", DOCKER_OS_TYPE])
+    return unless os.is_a?(ProcessResult) && os.success? && os.stdout.strip == "windows"
+    _ = cmd_windows_image(["windows-image", "pull"])
+  {% end %}
+end
+
 private def cmd_windows_image(args : Array(String)) : Int32
   unless args.size == 2 && args[1] == "pull"
     print_err("usage: good-runner windows-image pull")
@@ -514,10 +612,12 @@ private def hyperv_state_dir : String
   Path[Path[StateStore.default_path].parent, "hyperv"].to_s
 end
 
-# Does nothing until a Hyper-V guest has been installed once by the installer.
+# Does nothing on a PC without Hyper-V. Turning Hyper-V on needs a restart, so the
+# first run afterwards is what fetches the guest.
 private def refresh_hyperv_image : Nil | SandboxError
   {% if flag?(:win32) %}
-    return nil unless File.exists?("#{hyperv_state_dir}/base.vhdx")
+    system_root = ENV["SystemRoot"]? || "C:\\Windows"
+    return nil unless File.exists?("#{hyperv_state_dir}/base.vhdx") || File.exists?("#{system_root}\\System32\\vmms.exe")
     pull_hyperv_image_now
   {% else %}
     nil
@@ -652,7 +752,9 @@ private def parse_positive_int(text : String) : Int32?
 end
 
 private def print_usage : Nil
-  puts "usage: good-runner <enrol|run|reap|status|policy|macos|linux-image|hyperv-image|windows-image|version> [options]"
+  puts "usage: good-runner <setup|enrol|run|reap|status|policy|bare-metal|macos|linux-image|hyperv-image|windows-image|version> [options]"
+  puts "setup: connect this computer from your browser"
+  puts "bare-metal: on or off, whether jobs may run without a sandbox"
   puts "macos: setup or verify"
   puts "linux-image: pull the guest for Firecracker jobs (Linux x64)"
   puts "hyperv-image: pull the guest for Hyper-V Linux jobs (Windows)"
