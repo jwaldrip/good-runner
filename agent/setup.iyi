@@ -1,0 +1,74 @@
+# What an installer needs from the agent: the page that connects this machine,
+# and the donor's recorded consent to run jobs without a sandbox.
+module agent/setup
+
+import std/dir::{Dir}
+import std/file::{File, IOError}
+import std/path::{Path}
+import std/process::{ChildProcess, Process, ProcessStatus, Redirect}
+
+# A page shown on the donor's own screen, so the fingerprint it compares against
+# comes from this machine and not from the website.
+pub def connect_page(user_code : String, fingerprint : String, verify_url : String) : String
+  <<-HTML
+  <!doctype html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect this computer to good-runner</title>
+  <style>
+    body { margin: 0; padding: 48px 20px; background: #f6f5ef; color: #17231c; font: 18px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+    main { max-width: 34rem; margin: 0 auto; }
+    h1 { font-size: 1.7rem; line-height: 1.2; }
+    b { display: block; margin: 4px 0 20px; font: 700 1.9rem/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; }
+    b.print { font-size: 1.15rem; }
+    a { display: inline-block; padding: 12px 22px; border-radius: 6px; background: #1f5c3a; color: #fff; text-decoration: none; }
+  </style>
+  </head>
+  <body>
+  <main>
+    <h1>Connect this computer</h1>
+    <p>Press Connect and sign in with GitHub. The website will show a code and a fingerprint. Only continue if they match these.</p>
+    <p>Code</p><b>#{escape_html(user_code)}</b>
+    <p>Fingerprint</p><b class="print">#{escape_html(fingerprint)}</b>
+    <p><a href="#{escape_html(verify_url)}">Connect</a></p>
+    <p>The code lasts 15 minutes. If it runs out, start Good Runner setup again.</p>
+  </main>
+  </body>
+  </html>
+
+  HTML
+end
+
+private def escape_html(text : String) : String
+  text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub("\"", "&quot;")
+end
+
+# Opens a page or file in the donor's default browser. A machine with no desktop
+# has nothing to open, so failure is not an error: the caller also prints it.
+pub def open_in_browser(target : String) : Bool
+  command = {% if flag?(:darwin) %} "open" {% elsif flag?(:win32) %} "rundll32.exe" {% else %} "xdg-open" {% end %}
+  args = {% if flag?(:win32) %} ["url.dll,FileProtocolHandler", target] {% else %} [target] {% end %}
+  # Null streams, not captured ones: a browser started from here may outlive the
+  # opener and would keep a pipe open.
+  child = Process.spawn(command, args: args, input: Redirect::Null, output: Redirect::Null, error: Redirect::Null)
+  return false unless child.is_a?(ChildProcess)
+  status = child.wait
+  status.is_a?(ProcessStatus) && status.success?
+end
+
+private def consent_path(state_path : String) : String
+  Path[Path[state_path].parent, "bare-metal"].to_s
+end
+
+pub def bare_metal_allowed?(state_path : String) : Bool
+  text = File.read?(consent_path(state_path))
+  text.is_a?(String) && text.strip == "on"
+end
+
+pub def write_bare_metal(state_path : String, allowed : Bool) : Nil | IOError
+  Dir.mkdir_p(Path[state_path].parent.to_s)
+  result = File.write?(consent_path(state_path), allowed ? "on\n" : "off\n")
+  result.is_a?(IOError) ? result : nil
+end

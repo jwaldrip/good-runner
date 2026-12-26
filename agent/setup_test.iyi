@@ -1,0 +1,24 @@
+module agent/setup_test
+
+import std/file_utils::{FileUtils}
+import std/path::{Path}
+import agent/setup::{bare_metal_allowed?, connect_page, write_bare_metal}
+import agent/stub::{make_temp_dir}
+
+test "the connect page shows this machine's code and fingerprint, escaped" do
+  page = connect_page("KWDR-7Q4M", "2c97 f06b", "https://goodrunner.dev/enrol?code=KWDR-7Q4M&x=\"<")
+  assert page.includes?("<b>KWDR-7Q4M</b>")
+  assert page.includes?("<b class=\"print\">2c97 f06b</b>")
+  assert page.includes?("href=\"https://goodrunner.dev/enrol?code=KWDR-7Q4M&amp;x=&quot;&lt;\"")
+end
+
+test "jobs without a sandbox stay off until the donor turns them on" do
+  dir = make_temp_dir("setup")
+  state = Path[dir, "state.json"].to_s
+  assert !bare_metal_allowed?(state)
+  assert write_bare_metal(state, true).nil?
+  assert bare_metal_allowed?(state)
+  assert write_bare_metal(state, false).nil?
+  assert !bare_metal_allowed?(state)
+  FileUtils.rm_rf(dir)
+end

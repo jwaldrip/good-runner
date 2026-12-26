@@ -169,11 +169,16 @@ private def find_node_binary : String | NodeError
   if explicit = ENV["GOOD_RUNNER_NODE"]?
     return explicit if !explicit.empty? && File.exists?(explicit)
   end
+  node_name = {% if flag?(:win32) %} "node.exe" {% else %} "node" {% end %}
+  # Installers put a copy of Node beside the engine, so a donor needs none.
+  if executable = Process.executable
+    bundled = Path[Path[executable].parent, "node", node_name].to_s
+    return bundled if File.exists?(bundled)
+  end
   path_env = ENV["PATH"]? || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   separator = {% if flag?(:win32) %} ';' {% else %} ':' {% end %}
   path_env.split(separator).each do |dir|
     next if dir.empty?
-    node_name = {% if flag?(:win32) %} "node.exe" {% else %} "node" {% end %}
     cand = Path[dir, node_name].to_s
     return cand if File.exists?(cand)
   end
