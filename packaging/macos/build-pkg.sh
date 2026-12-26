@@ -85,7 +85,8 @@ parts="$work/parts"
 mkdir -p "$parts"
 # App bundles must stay where they are put, not follow a copy found elsewhere.
 pkgbuild --analyze --root "$root" "$work/components.plist" >/dev/null
-/usr/libexec/PlistBuddy -c 'Add :0:BundleIsRelocatable bool false' -c 'Add :1:BundleIsRelocatable bool false' "$work/components.plist"
+# Some Xcode versions write the key and some don't; -replace handles both.
+for index in 0 1; do plutil -replace "$index.BundleIsRelocatable" -bool NO "$work/components.plist"; done
 pkgbuild --root "$root" --component-plist "$work/components.plist" --scripts "$scripts" \
   --identifier dev.goodrunner.agent --version "$version" --install-location / "$parts/agent.pkg" >/dev/null
 
