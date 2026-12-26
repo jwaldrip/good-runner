@@ -13,6 +13,11 @@ $state = Join-Path $env:LOCALAPPDATA 'good-runner\state.json'
 foreach ($name in @('good-runner.exe', 'gr-engine.exe', 'images.manifest', 'images.manifest.sig')) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing release file: $name" }
 }
+# The setup program hides this window, so keep what was said.
+if ($Package) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bin) | Out-Null
+    Start-Transcript -Path (Join-Path (Split-Path -Parent $bin) 'install.log') -Force | Out-Null
+}
 # A running agent holds its files open, so an upgrade stops it first.
 Stop-ScheduledTask -TaskName 'good-runner' -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
@@ -115,4 +120,5 @@ $taskPrincipal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
 Register-ScheduledTask -TaskName 'good-runner' -Action $action -Trigger $trigger -Principal $taskPrincipal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName 'good-runner'
+if ($Package) { Stop-Transcript | Out-Null }
 if ($restartNeeded) { exit 3010 }

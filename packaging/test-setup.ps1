@@ -23,6 +23,9 @@ $state = @{ version=1; coordinator_url='http://127.0.0.1:1'; machine_id='test'; 
 Stop-Service docker -Force
 & (Get-Command dockerd).Source --unregister-service
 if ($LASTEXITCODE -ne 0) { throw 'Could not remove the runner Docker service.' }
+$deadline = [DateTime]::UtcNow.AddSeconds(60)
+while ((Get-Service docker -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Seconds 1 }
+if (Get-Service docker -ErrorAction SilentlyContinue) { throw 'The runner Docker service did not go away.' }
 
 $log = Join-Path $work 'setup.log'
 $setup = Start-Process -FilePath (Join-Path $work 'good-runner-setup.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -Wait -PassThru
@@ -35,7 +38,12 @@ foreach ($path in @("$bin\good-runner.exe", "$bin\node\node.exe", "$app\git\cmd\
 & "$bin\node\node.exe" --version
 & "$app\git\cmd\git.exe" --version
 $docker = Join-Path $env:ProgramFiles 'docker\docker.exe'
-if ((Get-Service docker).Status -ne 'Running') { Get-Content $log -Tail 60; throw 'Docker Engine is not running.' }
+$service = Get-Service docker -ErrorAction SilentlyContinue
+if (-not $service -or $service.Status -ne 'Running') {
+    Get-Content (Join-Path $env:LOCALAPPDATA 'good-runner\install.log')
+    throw 'Docker Engine is not running.'
+}
+Get-Content (Join-Path $env:LOCALAPPDATA 'good-runner\install.log')
 $said = & $docker run --rm --isolation=hyperv mcr.microsoft.com/windows/nanoserver:ltsc2022 cmd /c echo from-hyperv
 if ($LASTEXITCODE -ne 0 -or $said -notmatch 'from-hyperv') { throw 'A Hyper-V container did not run on the installed Docker Engine.' }
 $deadline = [DateTime]::UtcNow.AddSeconds(30)
