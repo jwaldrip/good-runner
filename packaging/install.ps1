@@ -2,6 +2,11 @@
 # by the setup program. -Package leaves connecting to `good-runner setup`.
 param([switch]$Package, [switch]$BareMetal)
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, Windows PowerShell inherits its module path and then
+# can't load its own modules (Get-FileHash, Hyper-V and the rest).
+if ($PSVersionTable.PSVersion.Major -le 5) {
+    $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') + ';' + (Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules')
+}
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
