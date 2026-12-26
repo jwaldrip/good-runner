@@ -42,15 +42,15 @@ Docker Engine and containerd drive Windows containers through the same Windows H
 
 ## Release
 
-`release.yml` builds the installers on tags. Signing runs only there, from the protected `release` environment:
+`release.yml` builds the installers on tags and publishes the release once all of them are attached. Signing runs only there:
 
 | Name | What it is |
 |---|---|
 | `MACOS_APPLICATION_P12`, `MACOS_INSTALLER_P12`, `MACOS_P12_PASSWORD` | Developer ID certificates |
 | `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | App Store Connect API key |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` | Azure Artifact Signing through OIDC |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` (variables) | Azure Artifact Signing through OIDC |
 
-Unset signing values produce unsigned builds with a warning, never a failed pull request. A tag build without the Mac values fails.
+The Mac values and the notary key are repository secrets. Pull requests build unsigned. A tag build without the Mac values fails; without the Azure variables the Windows setup ships unsigned.
 
 ## Proof
 

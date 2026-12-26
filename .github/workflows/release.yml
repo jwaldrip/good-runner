@@ -380,10 +380,58 @@ jobs:
           spctl -a -vv -t install "$pkg"
           gh release upload "$GITHUB_REF_NAME" "$pkg" --repo "$GITHUB_REPOSITORY"
 
+  windows-package:
+    name: Package Windows installer
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    needs: sign-and-publish
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the setup program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'release')
+          $assets = Join-Path $env:RUNNER_TEMP 'assets'
+          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --dir $assets -p good-runner-windows-x64.exe -p gr-engine-windows-x64.exe -p images.manifest -p images.manifest.sig
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the signed release files.' }
+          Copy-Item (Join-Path $assets 'good-runner-windows-x64.exe') (Join-Path $release 'good-runner.exe')
+          Copy-Item (Join-Path $assets 'gr-engine-windows-x64.exe') (Join-Path $release 'gr-engine.exe')
+          Copy-Item (Join-Path $assets 'images.manifest'), (Join-Path $assets 'images.manifest.sig') $release
+          ./packaging/windows/build-setup.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -Release $release -Output $env:RUNNER_TEMP
+      # Unsigned until the Azure signing account exists; signs on its own after.
+      - uses: azure/login@v2
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@v2
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ runner.temp }}\good-runner-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Upload the setup program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:GITHUB_REF_NAME (Join-Path $env:RUNNER_TEMP 'good-runner-setup.exe') --repo $env:GITHUB_REPOSITORY
+
   # Published only once every installer is attached, so latest/download links work.
   publish:
     name: Publish the release
-    needs: [sign-and-publish, macos-package]
+    needs: [sign-and-publish, macos-package, windows-package]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
