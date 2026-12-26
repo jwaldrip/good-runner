@@ -6,6 +6,8 @@ import std/dir::{Dir}
 import std/file::{File, IOError}
 import std/path::{Path}
 import std/process::{ChildProcess, Process, ProcessStatus, Redirect}
+# String#gsub lives here; importing the module alone doesn't bring it.
+import std/text
 
 # A page shown on the donor's own screen, so the fingerprint it compares against
 # comes from this machine and not from the website.
