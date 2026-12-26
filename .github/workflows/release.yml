@@ -302,7 +302,7 @@ jobs:
           mkdir -p "$dir"
           cp out/good-runner-windows-x64.exe "$dir/good-runner.exe"
           cp out/gr-engine-windows-x64.exe "$dir/gr-engine.exe"
-          cp out/images.manifest out/images.manifest.sig packaging/install.ps1 "$dir/"
+          cp out/images.manifest out/images.manifest.sig packaging/install.ps1 packaging/pins.env "$dir/"
           tar -C "$dir" -czf out/good-runner-windows-x64.tar.gz .
       - name: Verify published signatures
         shell: bash

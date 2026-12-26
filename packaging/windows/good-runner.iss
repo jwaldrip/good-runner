@@ -35,6 +35,7 @@ Source: "{#Release}\images.manifest.sig"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Release}\node\node.exe"; DestDir: "{app}\node"; Flags: ignoreversion
 Source: "{#Release}\node\LICENSE"; DestDir: "{app}\node"; Flags: ignoreversion
 Source: "..\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\pins.env"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uninstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

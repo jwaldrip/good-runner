@@ -25,10 +25,12 @@ Names carry no version so `releases/latest/download/<name>` always works.
 |---|---|---|---|
 | Linux jobs | Apple `container` 1.8.0 package, embedded | Hyper-V feature, guest disk | x64: Firecracker and jailer, embedded; `curl iproute2 e2fsprogs` as package dependencies. arm64 has no VM driver yet |
 | Native jobs | Node 24 beside the engine | Node 24 and Git for Windows (downloaded, checksum pinned) | Node 24 beside the engine |
-| Extra | macOS VM setup if ticked | Windows container jobs through containerd with Hyper-V isolation | |
+| Extra | macOS VM setup if ticked | Docker Engine for Windows container jobs with Hyper-V isolation, unless Docker is already there | |
 | Remove | Uninstall Good Runner in Applications | Windows Settings, Apps | the software centre or `apt remove` |
 
 Windows Home has no Hyper-V, so it can only run jobs without a sandbox. The installer says that before installing.
+
+Docker Engine and containerd drive Windows containers through the same Windows Host Compute Service, so switching to containerd would not make jobs faster. The overhead worth avoiding is Docker Desktop, which the installer never brings.
 
 ## Agent contracts
 
@@ -59,6 +61,6 @@ CI installs each package silently on a clean hosted runner, checks the service i
 1. Agent contracts.
 2. Linux package.
 3. macOS package and signing.
-4. Windows setup, then the containerd driver that replaces Docker.
+4. Windows setup.
 5. Website and README.
 6. Release and prove each download.

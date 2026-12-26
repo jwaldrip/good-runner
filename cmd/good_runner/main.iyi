@@ -262,6 +262,7 @@ private def cmd_run(args : Array(String)) : Int32
   print_err("Hyper-V guest not updated: #{refreshed.message}") if refreshed.is_a?(SandboxError)
 
   add_bundled_tools_to_path
+  refresh_windows_image
   drivers = build_drivers(allow_bare_metal)
   cfg = AgentConfig.new(max_slots: max_slots, draining: draining, default_retry_ms: retry_ms)
   agent = RunnerAgent.new(store, drivers, cfg, HostEgress.new)
@@ -302,6 +303,7 @@ private def add_bundled_tools_to_path : Nil
     program_files = ENV["ProgramFiles"]? || "C:\\Program Files"
     extra << "#{program_files}\\Good Runner\\git\\cmd"
     extra << "#{program_files}\\Good Runner\\git\\bin"
+    extra << "#{program_files}\\docker"
   {% end %}
   separator = {% if flag?(:win32) %} ";" {% else %} ":" {% end %}
   present = extra.select { |dir| Dir.exists?(dir) }
@@ -537,6 +539,23 @@ private def windows_job_image(executable : String) : String
   return "" if executable.empty?
   manifest = File.read?(Path[Path[executable].parent, "images.manifest"].to_s)
   manifest.is_a?(String) ? WinContainerDriver.image_from_manifest(manifest) : ""
+end
+
+# Docker's Go template, outside the macro block below, which would read its braces.
+private DOCKER_OS_TYPE = "{{.OSType}}"
+
+# The installer can't pull the Windows job image before a restart, so the agent
+# does it once Docker answers.
+private def refresh_windows_image : Nil
+  {% if flag?(:win32) %}
+    image = windows_job_image(Process.executable || "")
+    return if image.empty?
+    present = Process.run("docker", ["image", "inspect", image])
+    return if present.is_a?(ProcessResult) && present.success?
+    os = Process.run("docker", ["info", "--format", DOCKER_OS_TYPE])
+    return unless os.is_a?(ProcessResult) && os.success? && os.stdout.strip == "windows"
+    _ = cmd_windows_image(["windows-image", "pull"])
+  {% end %}
 end
 
 private def cmd_windows_image(args : Array(String)) : Int32

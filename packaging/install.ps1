@@ -64,6 +64,42 @@ if ($hasLinux -and -not $homeEdition) {
     }
 }
 $global:LASTEXITCODE = 0
+
+# Windows container jobs need Docker Engine: it starts containers through the same
+# Windows service containerd would, without Docker Desktop. An existing Docker is
+# left as it is.
+$hasImage = Select-String -LiteralPath (Join-Path $bin 'images.manifest') -SimpleMatch '-job:windows@sha256:' -Quiet
+if ($hasImage -and -not $homeEdition -and -not (Get-Service docker, com.docker.service -ErrorAction SilentlyContinue)) {
+    try {
+        Write-Host 'Installing Docker Engine for Windows container jobs...'
+        if ($version.InstallationType -eq 'Client') {
+            $result = Enable-WindowsOptionalFeature -Online -FeatureName Containers -All -NoRestart -WarningAction SilentlyContinue
+            if ($result.RestartNeeded) { $restartNeeded = $true }
+        } else {
+            $result = Install-WindowsFeature -Name Containers -WarningAction SilentlyContinue
+            if ($result.RestartNeeded -ne 'No') { $restartNeeded = $true }
+        }
+        $pins = @{}
+        Get-Content -LiteralPath (Join-Path $PSScriptRoot 'pins.env') | Where-Object { $_ -match '^([A-Za-z0-9_]+)=(.*)$' } | ForEach-Object { $pins[$Matches[1]] = $Matches[2] }
+        $zip = Join-Path $env:TEMP "docker-$($pins.DOCKER_VERSION).zip"
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest "https://download.docker.com/win/static/stable/x86_64/docker-$($pins.DOCKER_VERSION).zip" -OutFile $zip -UseBasicParsing
+        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $pins.DOCKER_SHA256) { throw 'Docker download does not match its checksum.' }
+        Expand-Archive -LiteralPath $zip -DestinationPath $env:ProgramFiles -Force
+        Remove-Item -LiteralPath $zip
+        if (-not (Get-LocalGroup -Name docker-users -ErrorAction SilentlyContinue)) { New-LocalGroup -Name docker-users | Out-Null }
+        if (-not (Get-LocalGroupMember -Group docker-users -Member $identity.Name -ErrorAction SilentlyContinue)) {
+            Add-LocalGroupMember -Group docker-users -Member $identity.Name
+        }
+        & (Join-Path $env:ProgramFiles 'docker\dockerd.exe') --register-service --group docker-users
+        if ($LASTEXITCODE -ne 0) { throw 'Could not register the Docker service.' }
+        New-Item -ItemType File -Force -Path (Join-Path $env:ProgramFiles 'Good Runner\docker-installed') | Out-Null
+        if (-not $restartNeeded) { Start-Service docker }
+    } catch {
+        Write-Warning "Windows container jobs on this PC are off: $($_.Exception.Message)"
+    }
+}
+$global:LASTEXITCODE = 0
 if (-not $Package -and -not (Test-Path -LiteralPath $state)) {
     & $exe enrol --state $state
     if ($LASTEXITCODE -ne 0) { throw 'Enrollment failed.' }
@@ -72,14 +108,7 @@ if (Test-Path -LiteralPath $state) {
     & $exe status --state $state
     if ($LASTEXITCODE -ne 0) { throw 'Cannot load enrolled state.' }
 }
-# Windows container jobs need Docker in Windows containers mode and the signed job image.
-$hasImage = Select-String -LiteralPath (Join-Path $bin 'images.manifest') -SimpleMatch '-job:windows@sha256:' -Quiet
-if ($hasImage -and (Get-Command docker -ErrorAction SilentlyContinue) -and (docker info --format '{{.OSType}}' 2>$null) -eq 'windows') {
-    & $exe windows-image pull
-    if ($LASTEXITCODE -ne 0) { Write-Warning 'Windows job image not pulled. Windows container jobs stay off until this works: good-runner windows-image pull' }
-}
-# The image is optional, so neither docker probe may fail the installer.
-$global:LASTEXITCODE = 0
+# The agent pulls the Windows job image itself once Docker answers.
 $action = New-ScheduledTaskAction -Execute $exe -Argument ('run --state "{0}"' -f $state)
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $taskPrincipal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited
