@@ -54,6 +54,14 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           node -e 'const fs=require("fs"), p="agent/sysinfo.iyi", s=fs.readFileSync(p,"utf8"), re=/^pub AGENT_VERSION = "[^"]+"$/m; if(!re.test(s)) throw Error("version declaration missing"); fs.writeFileSync(p,s.replace(re, `pub AGENT_VERSION = "${process.env.GITHUB_REF_NAME.slice(1)}"`))'
+      - name: Import Developer ID certificates
+        if: ${{ matrix.platform == 'macos-arm64' && startsWith(github.ref, 'refs/tags/') }}
+        shell: bash
+        env:
+          MACOS_APPLICATION_P12: ${{ secrets.MACOS_APPLICATION_P12 }}
+          MACOS_INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+        run: packaging/macos/keychain.sh
       - name: Install Linux cross linker
         if: ${{ matrix.platform == 'linux-arm64' }}
         shell: bash
@@ -84,6 +92,10 @@ jobs:
                 iyi build "cmd/$program/main.iyi" -o "$output" --no-color
                 ;;
             esac
+            # Signed before the checksums, so self-updates stay Developer ID signed.
+            if [[ -n "${GR_APP_IDENTITY:-}" ]]; then
+              codesign --force --options runtime --timestamp --sign "$GR_APP_IDENTITY" "$output"
+            fi
           done
       - uses: actions/setup-node@v4
         if: ${{ matrix.platform == 'macos-arm64' }}
@@ -317,4 +329,65 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --prerelease
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft
+
+  # The Mac package carries the signed manifest, so it's built after signing.
+  macos-package:
+    name: Package macOS installer
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    needs: sign-and-publish
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Import Developer ID certificates
+        env:
+          MACOS_APPLICATION_P12: ${{ secrets.MACOS_APPLICATION_P12 }}
+          MACOS_INSTALLER_P12: ${{ secrets.MACOS_INSTALLER_P12 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+        run: packaging/macos/keychain.sh
+      - name: Build, notarize and upload the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
+          release="$RUNNER_TEMP/release"
+          mkdir -p "$release"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets" \
+            -p good-runner-macos-arm64 -p gr-engine-macos-arm64 -p gr-vz-macos-arm64 \
+            -p macos-recipe.json -p macos-tools.img -p images.manifest -p images.manifest.sig
+          cp "$RUNNER_TEMP/assets/good-runner-macos-arm64" "$release/good-runner"
+          cp "$RUNNER_TEMP/assets/gr-engine-macos-arm64" "$release/gr-engine"
+          cp "$RUNNER_TEMP/assets/gr-vz-macos-arm64" "$release/gr-vz"
+          cp "$RUNNER_TEMP/assets/macos-recipe.json" "$RUNNER_TEMP/assets/macos-tools.img" \
+            "$RUNNER_TEMP/assets/images.manifest" "$RUNNER_TEMP/assets/images.manifest.sig" "$release/"
+          chmod 755 "$release/good-runner" "$release/gr-engine" "$release/gr-vz"
+          pkg="$RUNNER_TEMP/good-runner-macos.pkg"
+          packaging/macos/build-pkg.sh "${GITHUB_REF_NAME#v}" "$release" "$pkg"
+          printf '%s' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit "$pkg" --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" \
+            --issuer "$NOTARY_ISSUER_ID" --wait --timeout 30m | tee "$RUNNER_TEMP/notary.log"
+          rm -f "$RUNNER_TEMP/notary.p8"
+          grep -q 'status: Accepted' "$RUNNER_TEMP/notary.log"
+          xcrun stapler staple "$pkg"
+          spctl -a -vv -t install "$pkg"
+          gh release upload "$GITHUB_REF_NAME" "$pkg" --repo "$GITHUB_REPOSITORY"
+
+  # Published only once every installer is attached, so latest/download links work.
+  publish:
+    name: Publish the release
+    needs: [sign-and-publish, macos-package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
