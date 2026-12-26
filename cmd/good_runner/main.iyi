@@ -6,7 +6,7 @@ import std/env::{ENV}
 import std/file::{File, IOError}
 import std/http::{HTTP}
 import std/path::{Path}
-import std/process::{ChildProcess, Process, ProcessStatus, Redirect}
+import std/process::{ChildProcess, Process, ProcessResult, ProcessStatus, Redirect}
 import std/signal::{Signal}
 import std/tls::{TlsConfig, TlsVersion}
 import agent/drivers::{DriverRegistry}
