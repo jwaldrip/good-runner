@@ -2,7 +2,8 @@
 # Installs good-runner for one donating account. Two ways in:
 #   - the donor runs it from an unpacked release; root steps go through sudo.
 #   - a package runs it as root; GOOD_RUNNER_DONOR (or pkexec) names the donor.
-# A package install doesn't connect the machine: `good-runner setup` does.
+# A package install (root, or GOOD_RUNNER_PACKAGE=1) doesn't connect the machine:
+# `good-runner setup` does.
 set -eu
 if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" != arm64 ]; then
   echo 'Intel Macs are not supported yet. An Apple silicon Mac is required.' >&2
@@ -10,7 +11,7 @@ if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" != arm64 ]; then
 fi
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-package=0
+package=${GOOD_RUNNER_PACKAGE:-0}
 if [ "$(id -u)" -eq 0 ]; then
   user=${GOOD_RUNNER_DONOR:-}
   if [ -z "$user" ] && [ -n "${PKEXEC_UID:-}" ]; then user=$(id -un "$PKEXEC_UID"); fi

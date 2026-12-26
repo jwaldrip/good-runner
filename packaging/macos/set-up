@@ -1,0 +1,14 @@
+#!/bin/sh
+# The "Set up Good Runner" app: connects this Mac, or opens its page if it already is.
+dir='/Library/Application Support/Good Runner'
+bin="$HOME/.local/share/good-runner/bin/good-runner"
+log="$HOME/.local/state/good-runner/setup.log"
+mkdir -p "$(dirname "$log")"
+if [ ! -x "$bin" ]; then
+  if ! GOOD_RUNNER_PACKAGE=1 "$dir/install.sh" >"$log" 2>&1; then
+    osascript -e 'display alert "Good Runner could not finish setting up" message "Details are in ~/.local/state/good-runner/setup.log"'
+    exit 1
+  fi
+fi
+"$bin" setup >>"$log" 2>&1 ||
+  osascript -e 'display alert "This Mac was not connected" message "Open Set up Good Runner to try again."'

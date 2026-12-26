@@ -76,6 +76,23 @@ jobs:
         # stoop: unwrapped -- installs system services with sudo
         run: packaging/test-deb.sh
 
+  package-macos:
+    name: macOS package (macos-26)
+    runs-on: macos-26
+    env:
+      IYI_VERSION: 0.22.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install iyi
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/iyilang/iyi/v${IYI_VERSION}/install.sh" | IYI_VERSION="$IYI_VERSION" IYI_PREFIX="$HOME/.iyi" sh
+          echo "$HOME/.iyi/bin" >> "$GITHUB_PATH"
+      - name: Fetch dependencies
+        run: iyi mod tidy --check
+      - name: Install, check and remove the package
+        # stoop: unwrapped -- installs into /Applications and launchd with sudo
+        run: packaging/test-pkg.sh
+
   service-windows:
     name: Install and register (windows-2022)
     runs-on: windows-2022
