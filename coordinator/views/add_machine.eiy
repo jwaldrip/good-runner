@@ -6,14 +6,13 @@
 <% end -%>
 </nav>
 <p class="needs"><%= raw(system.needs) %></p>
-<% unless system.works -%>
-<p class="note caution">good-runner can’t start VMs on <%= system.name %> yet. You can add the machine now, but it gets no jobs until it can.</p>
-<% end -%>
 <ol class="do">
-  <li><div><h2>Run these on the new machine</h2><p>These commands build good-runner from source with <a href="https://github.com/iyilang/iyi/releases/tag/v0.22.0">iyi 0.22.0</a>. <a href="https://github.com/good-runner-ci/good-runner/releases">Release packages</a> are also available.</p>
-    <div class="cmd"><code><%= build %></code></div><div class="cmd"><code><%= enrol %></code></div>
-    <button type="button" class="btn plain" data-copy="<%= build %>&#10;<%= enrol %>" data-said="Both commands copied">Copy both</button></div>
-    <div class="screen"><p>$ <%= system.binary %> enrol</p><p>Open: <%= base_url %>/enrol?code=KWDR-7Q4M</p><p>User code:</p><b>KWDR-7Q4M</b><p>Key fingerprint: 2c97 f06b 8e14 d3a5 610f</p><small>Example of what it prints</small></div></li>
-  <li><form method="post" action="/machines/add"><%= frame.token %><input type="hidden" name="on" value="<%= system.key %>"><h2>Type the code it shows</h2><label class="field code"><span class="vh">Code from the machine</span><input type="text" id="code" name="code" value="<%= code %>" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="codeerr" required></label>
+  <li><div><h2>Install Good Runner on the new computer</h2><p>Open this page on that computer and press the button.</p>
+<% system.downloads.each do |download| -%>
+    <p><a class="btn" href="<%= SOURCE_URL %>/releases/latest/download/<%= download.file %>"><%= download.label %></a></p>
+<% end -%>
+    <p><%= raw(system.after) %></p></div>
+    <div class="screen"><p>Connect this computer</p><p>Code</p><b>KWDR-7Q4M</b><p>Fingerprint: 2c97 f06b 8e14 d3a5 610f</p><small>Example of the page it opens</small></div></li>
+  <li><form method="post" action="/machines/add"><%= frame.token %><input type="hidden" name="on" value="<%= system.key %>"><h2>Press Connect there, or type its code here</h2><label class="field code"><span class="vh">Code from the machine</span><input type="text" id="code" name="code" value="<%= code %>" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="codeerr" required></label>
     <p class="err" id="codeerr" role="alert"><%= problem %></p><button class="btn">Look up this machine</button></form></li>
-  <li><div><h2>Check that the fingerprints match</h2><p>That is the next page. Keep the machine’s screen in view.</p></div></li></ol>
+  <li><div><h2>Check that the fingerprints match</h2><p>That is the next page. Keep the other computer’s page in view.</p></div></li></ol>

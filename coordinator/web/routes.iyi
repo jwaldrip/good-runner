@@ -516,7 +516,7 @@ private def look_up_code(site : Site, env : Context) : String | DBError | Nil
     end
     e = site.web.pending_enrolment(code, site.now)!
     if e.nil?
-      next site.pages.add_machine(frame, system_named(field(env, "on")), code, "No machine is waiting with that code. Check it, or run good-runner enrol again if it’s older than 15 minutes.")
+      next site.pages.add_machine(frame, system_named(field(env, "on")), code, "No machine is waiting with that code. Check it, or open Set up Good Runner again if it’s older than 15 minutes.")
     end
     site.pages.match(frame, e)
   end
@@ -527,7 +527,7 @@ private def enrol(site : Site, env : Context) : String | DBError | Nil
     code = tidy_code(field(env, "code"))
     e = site.web.pending_enrolment(code, site.now)!
     if e.nil? || e.fingerprint != field(env, "fingerprint")
-      site.go(env, "/machines/add", "That code has expired or been used. Run good-runner enrol again")
+      site.go(env, "/machines/add", "That code has expired or been used. Open Set up Good Runner again")
       next nil
     end
     if field(env, "answer") != "match"

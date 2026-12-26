@@ -46,6 +46,10 @@ Name: "{autoprograms}\Good Runner\Good Runner website"; Filename: "https://goodr
 ; As the person who started setup, so the browser is theirs.
 Filename: "{localappdata}\good-runner\bin\good-runner.exe"; Parameters: "setup"; Description: "Connect this PC"; Flags: nowait postinstall runasoriginaluser skipifsilent
 
+[Registry]
+; Turning Hyper-V on needs a restart; the connect page then opens at next sign-in.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\RunOnce"; ValueType: string; ValueName: "GoodRunnerSetup"; ValueData: """{localappdata}\good-runner\bin\good-runner.exe"" setup"; Flags: uninsdeletevalue; Check: NeedRestart
+
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"""; Flags: runhidden; RunOnceId: "goodrunner"
 

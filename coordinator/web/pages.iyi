@@ -71,21 +71,38 @@ pub struct Alert
   end
 end
 
+# A file the release publishes under a fixed name, so the latest-release link
+# always finds it.
+pub struct Download
+  getter label : String
+  getter file : String
+
+  def initialize(@label : String, @file : String)
+  end
+end
+
 pub struct System
   getter key : String
   getter name : String
   getter needs : String
-  getter binary : String
-  getter works : Bool
+  getter after : String
+  # A List, not an Array: SYSTEMS is read by requests on several threads.
+  getter downloads : List(Download)
 
-  def initialize(@key : String, @name : String, @needs : String, @binary : String, @works : Bool)
+  def initialize(@key : String, @name : String, @needs : String, @after : String, @downloads : List(Download))
   end
 end
 
 SYSTEMS = List.new([
-  System.new("mac", "Mac", "A Mac with Apple silicon, on macOS 26 or later. It runs Linux jobs in VMs. On macOS 27 or later it can also run macOS jobs in a VM after setup and acceptance of the Apple license warning.", "./good-runner", true),
-  System.new("linux", "Linux", "Any 64-bit Intel or AMD PC. To give each job its own VM it needs KVM, which most recent PCs have. Check with <code>ls /dev/kvm</code>.", "./good-runner", false),
-  System.new("windows", "Windows", "Windows 11 Pro, Enterprise or Education with Hyper-V turned on. Windows Home has no Hyper-V, so it can’t take part.", ".\\good-runner.exe", false),
+  System.new("mac", "Mac", "A Mac with Apple silicon, on macOS 26 or later. It runs Linux jobs in VMs. On macOS 27 or later it can also run macOS jobs if you tick that box while installing.",
+    "Open the downloaded file and follow the steps. A page opens with a code when it finishes.",
+    List.new([Download.new("Download for Mac", "good-runner-macos.pkg")])),
+  System.new("windows", "Windows", "Windows 10 or 11 Pro, Enterprise or Education. Setup turns on Hyper-V, which needs one restart. Windows Home has no Hyper-V, so it can only run jobs without a sandbox.",
+    "Run the downloaded file. If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>: our Windows signature isn’t in place yet. If it asks to restart, the code page opens after you sign back in.",
+    List.new([Download.new("Download for Windows", "good-runner-setup.exe")])),
+  System.new("linux", "Linux", "Ubuntu or Debian. Sandboxed jobs need a 64-bit Intel or AMD PC with KVM, which most recent ones have. ARM computers can only run jobs without a sandbox.",
+    "Open the downloaded file to install it, then open <b>Good Runner</b> from your applications. A page opens with a code.",
+    List.new([Download.new("Download for Intel or AMD", "good-runner-linux-x64.deb"), Download.new("Download for ARM", "good-runner-linux-arm64.deb")])),
 ])
 
 pub def system_named(key : String) : System
@@ -408,9 +425,6 @@ pub class Pages
   end
 
   pub def add_machine(frame : Frame, system : System, code : String = "", problem : String = "") : String
-    build = "git clone #{SOURCE_URL} && cd good-runner && iyi build cmd/good_runner/main.iyi -o #{system.binary.gsub(".\\", "").gsub("./", "")}"
-    enrol = system.binary + " enrol" + (@base_url == SITE_URL ? "" : " --coordinator " + @base_url)
-    base_url = @base_url
     systems = SYSTEMS
     wrap(frame, raw(render("../views/add_machine.eiy")))
   end
@@ -424,7 +438,6 @@ pub class Pages
     list = donor.list
     machines = donor.machines
     job = donor.jobs(m)[0]?
-    binary = m.os == "windows" ? ".\\good-runner.exe" : "./good-runner"
     only = machines.size == 1 && !list.empty?
     title = job ? "is running its first job" : (m.synced ? "is ready" : "is on your account")
     wrap(frame, raw(render("../views/added.eiy")))

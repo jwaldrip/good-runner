@@ -333,6 +333,15 @@ def run_test_suspended(rig : Rig, donor : Browser) : Nil
   assert rig.yes?("SELECT count(*) = 1 FROM reports WHERE message = 'Why?'")
 end
 
+# Every system gets a download, never a build command.
+def run_test_add_machine_offers_installers(rig : Rig, donor : Browser) : Nil
+  {"mac" => "good-runner-macos.pkg", "windows" => "good-runner-setup.exe", "linux" => "good-runner-linux-x64.deb"}.each do |system, file|
+    body = rig.get(donor, "/machines/add?on=" + system).body
+    assert body.includes?("/releases/latest/download/" + file)
+    assert !body.includes?("iyi build")
+  end
+end
+
 def run_test_signing_out_ends_it(rig : Rig, keeper : Browser) : Nil
   assert rig.get(keeper, "/setup").status_code == 200
   assert rig.post(keeper, "/signout", {} of String => String).status_code == 303
@@ -358,6 +367,7 @@ if rig = open_rig
   run_test_approval(rig, keeper)
   run_test_machines_are_their_owners(rig, keeper, donor)
   run_test_scheduler_keeps_to_limits(rig, donor)
+  run_test_add_machine_offers_installers(rig, donor)
   run_test_suspended(rig, donor)
   run_test_signing_out_ends_it(rig, keeper)
 end
