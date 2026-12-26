@@ -196,8 +196,9 @@ EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>Label</key><string>dev.goodrunner.agent</string><key>EnvironmentVariables</key><dict><key>HOME</key><string>$HOME</string><key>PATH</key><string>$PATH</string></dict><key>ProgramArguments</key><array><string>$bin/good-runner</string><string>run</string><string>--state</string><string>$state</string></array><key>StandardOutPath</key><string>$HOME/.local/state/good-runner/agent.out</string><key>StandardErrorPath</key><string>$HOME/.local/state/good-runner/agent.err</string><key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>
 EOF
-    chmod 644 "$unit"
-    as_donor install -m 644 "$unit" "$plist"
+    # Root's temp folder is closed to the donor, so the file goes through stdin.
+    as_donor tee "$plist" < "$unit" >/dev/null
+    as_donor chmod 644 "$plist"
     domain="gui/$uid"
     as_donor launchctl bootout "$domain/dev.goodrunner.agent" 2>/dev/null || true
     as_donor launchctl bootstrap "$domain" "$plist"
